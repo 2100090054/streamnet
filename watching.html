@@ -1,0 +1,356 @@
+<!--
+StreamFlix - Single-file Streaming Prototype
+Updated: Includes local PC video upload (FileReader), Netflix-style dark theme with red accent, organized sections (Movies, Sports, Live TV, Free), subscription, coupons, admin uploads, and responsive design.
+
+How to use:
+1. Save this file as: streaming_onefile_project.html
+2. Open in a modern browser (Chrome/Edge/Firefox).
+3. Admin credentials: admin@admin.com / Admin@123
+4. To upload a local video: Login as Admin -> Admin Panel -> Choose file -> Upload (small mp4 recommended).
+
+Notes:
+- This is a front-end prototype. Uploaded videos are stored in browser localStorage as Base64. Large files may slow or exceed storage limits. For production use a backend + cloud storage.
+- Payments are simulated. Integrate Stripe/PayPal server-side for production.
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StreamFlix — Prototype</title>
+  <style>
+    /* Netflix-like dark theme with clean Amazon-like layout touches */
+    :root{--bg:#0b0b0b;--panel:#141414;--muted:#9aa4b2;--accent:#e50914;--card:#1b1b1b}
+    *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+    body{margin:0;background:linear-gradient(180deg,#050505 0%, #0b0b0b 100%);color:#fff}
+    header{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid rgba(255,255,255,0.03);position:sticky;top:0;background:linear-gradient(180deg, rgba(10,10,10,0.9), rgba(10,10,10,0.6));z-index:50}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:46px;height:46px;border-radius:6px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+    nav{display:flex;gap:12px;align-items:center}
+    .nav-link{padding:8px 12px;border-radius:6px;color:rgba(255,255,255,0.85);cursor:pointer}
+    .nav-link.active{background:rgba(255,255,255,0.04)}
+    .btn{background:var(--accent);color:#fff;border:none;padding:8px 12px;border-radius:6px;cursor:pointer}
+    .ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:6px;color:var(--muted);cursor:pointer}
+    main{display:flex;gap:20px;padding:20px 28px}
+    .leftcol{width:260px}
+    .rightcol{flex:1}
+    .card{background:var(--panel);padding:14px;border-radius:10px;margin-bottom:14px}
+    .section-title{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .h1{font-size:20px;font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .tile{background:var(--card);border-radius:8px;overflow:hidden}
+    .thumb{height:140px;background:#000;display:flex;align-items:center;justify-content:center}
+    .thumb video{width:100%;height:100%;object-fit:cover}
+    .meta{padding:10px}
+    .pill{display:inline-block;padding:6px 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.04);font-size:12px}
+    .badge{background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:8px;font-size:13px}
+    footer{padding:18px;text-align:center;color:var(--muted)}
+
+    /* Ensure form input text is visible (white) in login/register/admin forms */
+    input, select, textarea {
+      color: #ffffff;
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.04);
+      padding: 8px;
+      border-radius: 6px;
+    }
+    /* Placeholder color slightly muted but visible */
+    input::placeholder, textarea::placeholder {
+      color: rgba(255,255,255,0.55);
+    }
+
+    /* modal */
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.75);z-index:60}
+    .modal.show{display:flex}
+    .modal-card{width:900px;max-width:96%;background:#0e0e10;border-radius:10px;padding:18px}
+
+    /* responsive */
+    @media(max-width:980px){main{flex-direction:column;padding:12px} .leftcol{width:100%}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">SF</div>
+      <div>
+        <div style="font-weight:800">StreamFlix</div>
+        <div class="muted" style="font-size:12px">Prototype • Demo</div>
+      </div>
+    </div>
+
+    <nav>
+      <div class="nav-link active" id="homeNav">Home</div>
+      <div class="nav-link" id="moviesNav">Movies</div>
+      <div class="nav-link" id="sportsNav">Sports</div>
+      <div class="nav-link" id="liveNav">Live TV</div>
+      <div style="width:12px"></div>
+      <div id="userArea"></div>
+    </nav>
+  </header>
+
+  <main>
+    <aside class="leftcol">
+      <div class="card">
+        <div style="font-weight:700">Search</div>
+        <div style="margin-top:8px"><input id="searchInput" placeholder="Search movies, sports, live..." style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff"/></div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700">Subscription</div>
+        <div class="muted" style="margin-top:6px">Plans</div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <select id="planSelect" style="padding:8px;border-radius:6px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,0.04)">
+            <option value="monthly">Monthly - ₹199</option>
+            <option value="yearly">Yearly - ₹1499</option>
+          </select>
+          <button id="payBtn" class="btn">Pay</button>
+        </div>
+        <div style="margin-top:10px"><input id="couponInput" placeholder="Coupon code" style="width:100%;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)"/></div>
+        <div style="margin-top:8px"><button id="applyCoupon" class="ghost">Apply Coupon</button><div id="couponMsg" class="muted" style="margin-top:8px"></div></div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700">Admin</div>
+        <div class="muted">Upload videos (Admin only)</div>
+        <div style="margin-top:8px"><button id="adminPanelBtn" class="btn">Open Admin Panel</button></div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700">Coupons</div>
+        <div id="couponList" style="margin-top:8px"></div>
+      </div>
+    </aside>
+
+    <section class="rightcol">
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <div class="h1">Welcome to StreamFlix</div>
+          <div class="muted">Watch movies, sports, live TV — neatly organized</div>
+        </div>
+        <div id="subscriptionTag" class="badge">Not Subscribed</div>
+      </div>
+
+      <!-- Sections -->
+      <div id="moviesSection" class="card">
+        <div class="section-title"><div class="h1">Movies</div><div class="muted">Top picks</div></div>
+        <div id="moviesGrid" class="grid"></div>
+      </div>
+
+      <div id="sportsSection" class="card">
+        <div class="section-title"><div class="h1">Sports</div><div class="muted">Highlights & clips</div></div>
+        <div id="sportsGrid" class="grid"></div>
+      </div>
+
+      <div id="liveSection" class="card">
+        <div class="section-title"><div class="h1">Live TV</div><div class="muted">News & channels</div></div>
+        <div id="liveGrid" class="grid"></div>
+      </div>
+
+      <div id="freeSection" class="card">
+        <div class="section-title"><div class="h1">Free Videos</div><div class="muted">No subscription needed</div></div>
+        <div id="freeGrid" class="grid"></div>
+      </div>
+
+    </section>
+  </main>
+
+  <footer>Prototype — Stored in browser localStorage. For production, use server + cloud storage + payment gateway.</footer>
+
+  <!-- Modal -->
+  <div id="modal" class="modal"><div class="modal-card"><div style="display:flex;align-items:center;justify-content:space-between"><div id="modalTitle" style="font-weight:700"></div><div><button id="closeModal" class="ghost">Close</button></div></div><div id="modalBody" style="margin-top:12px"></div></div></div>
+
+  <script>
+    // localStorage keys
+    const LS = {USERS:'sf_users_v2', VIDEOS:'sf_videos_v2', COUPONS:'sf_coupons_v2', SESS:'sf_session_v2'};
+
+    // seed defaults
+    function seed(){
+      if(!localStorage.getItem(LS.USERS)){
+        const users = [{id:1,name:'Admin',email:'admin@admin.com',pass:'Admin@123',isAdmin:true,subscription:null}];
+        localStorage.setItem(LS.USERS,JSON.stringify(users));
+      }
+      if(!localStorage.getItem(LS.VIDEOS)){
+        const videos = [
+          {id:1,title:'Trailer - Sample',category:'movies',lang:'English',access:'paid',src:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'},
+          {id:2,title:'Soccer Clip',category:'sports',lang:'English',access:'paid',src:'https://samplelib.com/lib/preview/mp4/sample-5s.mp4'},
+          {id:3,title:'Live News Sample',category:'livetv',lang:'Hindi',access:'free',src:'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'},
+          {id:4,title:'Kids Short',category:'movies',lang:'Telugu',access:'free',src:'https://samplelib.com/lib/preview/mp4/sample-5s.mp4'}
+        ];
+        localStorage.setItem(LS.VIDEOS,JSON.stringify(videos));
+      }
+      if(!localStorage.getItem(LS.COUPONS)){
+        const coupons = [
+          {code:'WELCOME10',type:'percent',value:10,desc:'10% off'},
+          {code:'SPORT50',type:'flat',value:50,desc:'₹50 off'},
+          {code:'MOVIE25',type:'percent',value:25,desc:'25% off'},
+          {code:'TVFREE',type:'flat',value:199,desc:'First month free'},
+          {code:'YEAROFF',type:'percent',value:20,desc:'20% off yearly'}
+        ];
+        localStorage.setItem(LS.COUPONS,JSON.stringify(coupons));
+      }
+    }
+    seed();
+
+    // helpers
+    function read(k){return JSON.parse(localStorage.getItem(k)||'null');}
+    function write(k,v){localStorage.setItem(k,JSON.stringify(v));}
+    function uid(){return Date.now()+''+Math.floor(Math.random()*999);}
+
+    // UI elements
+    const modal = document.getElementById('modal'); const modalBody = document.getElementById('modalBody'); const modalTitle = document.getElementById('modalTitle');
+    document.getElementById('closeModal').addEventListener('click',closeModal);
+    function openModal(title,html){modalTitle.innerText=title;modalBody.innerHTML=html;modal.classList.add('show');}
+    function closeModal(){modal.classList.remove('show');modalBody.innerHTML='';}
+
+    // render user area
+    function renderUserArea(){
+      const sess = read(LS.SESS); const root = document.getElementById('userArea');
+      if(sess && sess.user){
+        root.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><div class="muted">Hi, ${sess.user.name}</div><button id="logoutBtn" class="ghost">Logout</button></div>`;
+        document.getElementById('logoutBtn').addEventListener('click',()=>{localStorage.removeItem(LS.SESS);renderAll();});
+      } else {
+        root.innerHTML = `<button id="loginBtn" class="btn">Login / Register</button>`;
+        document.getElementById('loginBtn').addEventListener('click',openAuth);
+      }
+    }
+
+    // auth modal
+    function openAuth(){
+      openModal('Login or Register',`
+        <div style="display:flex;gap:16px">
+          <div style="flex:1">
+            <div style="font-weight:700">Login</div>
+            <input id="loginEmail" placeholder="Email" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <input id="loginPass" placeholder="Password" type="password" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <div style="margin-top:8px"><button id="doLogin" class="btn">Login</button></div>
+          </div>
+          <div style="flex:1">
+            <div style="font-weight:700">Register</div>
+            <input id="regName" placeholder="Full name" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <input id="regEmail" placeholder="Email" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <input id="regPass" placeholder="Password" type="password" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <div style="margin-top:8px"><button id="doReg" class="btn">Register</button></div>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('doLogin').addEventListener('click',()=>{
+        const email = document.getElementById('loginEmail').value.trim(); const pass = document.getElementById('loginPass').value;
+        const users = read(LS.USERS) || [];
+        const u = users.find(x=>x.email.toLowerCase()===email.toLowerCase() && x.pass===pass);
+        if(!u){alert('Invalid credentials');return}
+        const sess = {user:{id:u.id,name:u.name,email:u.email,isAdmin:!!u.isAdmin,subscription:u.subscription||null}};
+        write(LS.SESS,sess); closeModal(); renderAll();
+      });
+
+      document.getElementById('doReg').addEventListener('click',()=>{
+        const name = document.getElementById('regName').value.trim(); const email = document.getElementById('regEmail').value.trim(); const pass = document.getElementById('regPass').value;
+        if(!name||!email||!pass){alert('Fill all');return}
+        const users = read(LS.USERS)||[]; if(users.find(x=>x.email.toLowerCase()===email.toLowerCase())){alert('Email already exists');return}
+        const newU = {id:uid(),name,email,pass,isAdmin:false,subscription:null}; users.push(newU); write(LS.USERS,users); alert('Registered. Please login.');
+      });
+    }
+
+    // admin panel with file upload
+    document.getElementById('adminPanelBtn').addEventListener('click',()=>{
+      const sess = read(LS.SESS); if(!sess||!sess.user||!sess.user.isAdmin){alert('Login as admin');return} openAdmin();
+    });
+
+    function openAdmin(){
+      openModal('Admin Panel',`
+        <div style="display:flex;gap:12px">
+          <div style="flex:1">
+            <div style="font-weight:700">Upload Video</div>
+            <input id="vTitle" placeholder="Title" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <select id="vCategory" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)"><option value="movies">Movies</option><option value="sports">Sports</option><option value="livetv">Live TV</option></select>
+            <input id="vLang" placeholder="Language (e.g., Telugu)" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <div style="margin-top:8px">Or choose local file to upload (mp4):</div>
+            <input type="file" id="vFile" accept="video/*" style="margin-top:8px" />
+            <div style="margin-top:8px">Or provide public MP4 URL:</div>
+            <input id="vSrc" placeholder="https://.../video.mp4" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)" />
+            <select id="vAccess" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,0.04)"><option value="paid">Paid</option><option value="free">Free</option></select>
+            <div style="margin-top:12px"><button id="uploadVidBtn" class="btn">Upload</button></div>
+          </div>
+          <div style="flex:1">
+            <div style="font-weight:700">Existing Videos</div>
+            <div id="adminList" style="margin-top:8px;max-height:380px;overflow:auto"></div>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('uploadVidBtn').addEventListener('click',()=>{
+        const title = document.getElementById('vTitle').value.trim(); const category = document.getElementById('vCategory').value; const lang = document.getElementById('vLang').value.trim()||'English'; const access = document.getElementById('vAccess').value;
+        const fileInput = document.getElementById('vFile'); const srcInput = document.getElementById('vSrc').value.trim();
+        if(!title){alert('Title required');return}
+        if(fileInput.files.length>0){
+          const file = fileInput.files[0];
+          const reader = new FileReader();
+          reader.onload = function(e){
+            const dataUrl = e.target.result; saveVideo({title,category,lang,access,src:dataUrl});
+          }
+          reader.readAsDataURL(file);
+        } else if(srcInput){
+          saveVideo({title,category,lang,access,src:srcInput});
+        } else {alert('Choose file or provide URL');}
+      });
+
+      renderAdminList();
+    }
+
+    function saveVideo(obj){
+      const videos = read(LS.VIDEOS)||[]; const newV = {id:uid(),title:obj.title,category:obj.category,lang:obj.lang,access:obj.access,src:obj.src}; videos.unshift(newV); write(LS.VIDEOS,videos); alert('Uploaded'); renderAdminList(); renderAll();}
+
+    function renderAdminList(){
+      const list = read(LS.VIDEOS)||[]; const el = document.getElementById('adminList'); el.innerHTML=''; list.forEach(v=>{ const d=document.createElement('div'); d.style.padding='8px'; d.style.borderBottom='1px solid rgba(255,255,255,0.03)'; d.innerHTML = `<div style="font-weight:700">${v.title}</div><div class=\"muted\">${v.category} • ${v.lang} • ${v.access}</div><div style=\"margin-top:6px\"><button data-id=\"${v.id}\" class=\"ghost delBtn\">Delete</button></div>`; el.appendChild(d); });
+      el.querySelectorAll('.delBtn').forEach(b=>b.addEventListener('click',e=>{ if(!confirm('Delete?'))return; const id=b.getAttribute('data-id'); let vids=read(LS.VIDEOS)||[]; vids=vids.filter(x=>x.id!=id); write(LS.VIDEOS,vids); renderAdminList(); renderAll(); }));
+    }
+
+    // coupons
+    function renderCoupons(){ const coupons = read(LS.COUPONS)||[]; const el = document.getElementById('couponList'); el.innerHTML=''; coupons.forEach(c=>{ const d=document.createElement('div'); d.className='pill'; d.style.marginTop='6px'; d.innerText=`${c.code} - ${c.desc}`; el.appendChild(d); }); }
+
+    document.getElementById('applyCoupon').addEventListener('click',()=>{ const code = document.getElementById('couponInput').value.trim().toUpperCase(); if(!code){alert('Enter coupon');return} const coupons = read(LS.COUPONS)||[]; const c = coupons.find(x=>x.code===code); if(!c){document.getElementById('couponMsg').innerText='Invalid coupon';return} const sess = read(LS.SESS) || {}; sess.appliedCoupon = c.code; write(LS.SESS,sess); document.getElementById('couponMsg').innerText=`Applied ${c.code}`; });
+
+    // simulate payment
+    document.getElementById('payBtn').addEventListener('click',()=>{
+      const sess = read(LS.SESS); if(!sess||!sess.user){alert('Login to pay');return}
+      const plan = document.getElementById('planSelect').value; let price = plan==='monthly'?199:1499; const s = sess.appliedCoupon? (read(LS.COUPONS)||[]).find(x=>x.code===sess.appliedCoupon):null; let discount=0; if(s){ if(s.type==='percent'){discount = Math.round(price*(s.value/100)); } else {discount = s.value;} }
+      const final = Math.max(0, price-discount); if(!confirm(`Confirm payment of ₹${final} (simulated)`)) return; alert('Payment success (simulated)');
+      const users = read(LS.USERS)||[]; const idx = users.findIndex(x=>x.email.toLowerCase()===sess.user.email.toLowerCase()); if(idx===-1){alert('User not found');return} const now=Date.now(); const months = plan==='monthly'?1:12; users[idx].subscription = {plan,expiry: now + months*30*24*60*60*1000,payment:final,appliedCoupon: s? s.code : null}; write(LS.USERS,users); if(s){ const all=read(LS.COUPONS)||[]; const ci=all.findIndex(x=>x.code===s.code); if(ci>-1){ all[ci].usedBy = all[ci].usedBy || []; all[ci].usedBy.push(users[idx].email); write(LS.COUPONS,all);} }
+      sess.user.subscription = users[idx].subscription; write(LS.SESS,sess); renderAll();
+    });
+
+    // render grids and access control
+    function renderAll(){ renderUserArea(); renderCoupons(); renderSections(); updateSubscriptionTag(); }
+
+    function updateSubscriptionTag(){ const sess = read(LS.SESS); const tag = document.getElementById('subscriptionTag'); if(sess && sess.user && sess.user.subscription){ const d = new Date(sess.user.subscription.expiry); tag.innerText = `Subscribed (${sess.user.subscription.plan}) until ${d.toLocaleDateString()}`; tag.style.background = 'linear-gradient(90deg,#0f5132,#0b6b3a)'; } else { tag.innerText = 'Not Subscribed'; tag.style.background = 'transparent'; } }
+
+    function renderSections(){ const videos = read(LS.VIDEOS)||[]; const movies = videos.filter(x=>x.category==='movies'); const sports = videos.filter(x=>x.category==='sports'); const live = videos.filter(x=>x.category==='livetv'); const free = videos.filter(x=>x.access==='free'); renderGrid('moviesGrid',movies); renderGrid('sportsGrid',sports); renderGrid('liveGrid',live); renderGrid('freeGrid',free); }
+
+    function renderGrid(elid,items){ const el = document.getElementById(elid); el.innerHTML=''; items.forEach(v=>{ const d = document.createElement('div'); d.className='tile'; d.innerHTML = `<div class=\"thumb\"><video muted preload=\"metadata\" src=\"${v.src}\"></video></div><div class=\"meta\"><div style=\"font-weight:700\">${v.title}</div><div class=\"muted\">${v.lang} • ${v.access==='paid'?'<span class=\"pill\">Paid</span>':'<span class=\"pill\">Free</span>'}</div><div style=\"margin-top:8px\"><button class=\"btn watchBtn\" data-id=\"${v.id}\">Watch</button> <button class=\"ghost shareBtn\" data-id=\"${v.id}\">Share</button></div></div>`; el.appendChild(d); });
+      // attach events
+      document.querySelectorAll('.watchBtn').forEach(b=>b.addEventListener('click',()=>{ const id=b.getAttribute('data-id'); openPlayer(id); }));
+      document.querySelectorAll('.shareBtn').forEach(b=>b.addEventListener('click',()=>{ const id=b.getAttribute('data-id'); prompt('Share this URL (copy):', location.href + '#video=' + id); }));
+    }
+
+    function openPlayer(id){ const videos = read(LS.VIDEOS)||[]; const v = videos.find(x=>x.id==id); if(!v){alert('Not found');return} const sess = read(LS.SESS);
+      if(v.access==='paid'){ if(!sess||!sess.user||!sess.user.subscription||sess.user.subscription.expiry < Date.now()){ if(!confirm('Paid content. Subscribe to watch. Go to subscription?')) return; document.getElementById('planSelect').scrollIntoView(); return; } }
+      openModal(v.title, `<div><video controls autoplay style=\"width:100%;height:60vh;max-height:70vh\" src=\"${v.src}\"></video><div style=\"margin-top:8px\" class=\"muted\">${v.category} • ${v.lang}</div></div>`);
+    }
+
+    // search
+    document.getElementById('searchInput').addEventListener('input',()=>{ const q = document.getElementById('searchInput').value.trim().toLowerCase(); const videos = read(LS.VIDEOS)||[]; const filtered = videos.filter(x=> (x.title+x.lang+x.category).toLowerCase().includes(q)); renderGrid('moviesGrid', filtered.filter(x=>x.category==='movies')); renderGrid('sportsGrid', filtered.filter(x=>x.category==='sports')); renderGrid('liveGrid', filtered.filter(x=>x.category==='livetv')); renderGrid('freeGrid', filtered.filter(x=>x.access==='free')); });
+
+    // nav
+    document.getElementById('moviesNav').addEventListener('click',()=>{ window.scrollTo({top: document.getElementById('moviesSection').offsetTop-80, behavior:'smooth'}); });
+    document.getElementById('sportsNav').addEventListener('click',()=>{ window.scrollTo({top: document.getElementById('sportsSection').offsetTop-80, behavior:'smooth'}); });
+    document.getElementById('liveNav').addEventListener('click',()=>{ window.scrollTo({top: document.getElementById('liveSection').offsetTop-80, behavior:'smooth'}); });
+
+    // on load open specific video if hash present
+    window.addEventListener('load',()=>{ renderAll(); const h = location.hash; if(h && h.includes('video=')){ const id = h.split('video=')[1]; openPlayer(id); } });
+
+    window.addEventListener('storage',()=>{ renderAll(); });
+  </script>
+</body>
+</html>
